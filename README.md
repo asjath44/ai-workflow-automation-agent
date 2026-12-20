@@ -17,6 +17,26 @@ optional, clearly-labelled adapter, never a requirement.
 
 ![Architecture](reports/figures/architecture.svg)
 
+## 🌏 Regional real-world use cases
+
+Designed for operations-heavy teams in the **Middle East and Singapore**
+(and similar hubs in India), for example:
+
+- **Middle East:** trading, logistics and finance back offices triaging
+  tickets, checking invoices against policy and scheduling follow-ups, with
+  a human approving every write.
+- **Singapore:** regional service centres handling customer tickets and
+  calendar coordination across time zones, with a full audit trail.
+- **India / Sri Lanka:** support and operations teams that want agent speed
+  without giving an agent unsupervised write access to business systems.
+
+**Adaptation notes:** the bundled customers, tickets and invoices are
+synthetic. A real deployment would connect the allow-listed tools to the
+actual CRM/ticketing/finance systems, add local-language request handling
+(e.g. Arabic, Tamil, Sinhala, Hindi), local currency and working-week
+calendars, and keep the approval gate and audit log as the compliance
+boundary. No real regional data was used in this project.
+
 ## ✨ What it does
 
 - 🧭 **Plans before acting** — every request becomes an explicit, inspectable
