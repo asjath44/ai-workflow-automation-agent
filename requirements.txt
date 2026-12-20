@@ -1,0 +1,5 @@
+# Core agent (src/workflow_agent) uses only the Python standard library.
+# These are for the API and UI interfaces.
+fastapi>=0.110
+uvicorn>=0.29
+streamlit>=1.35
