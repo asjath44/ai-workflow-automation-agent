@@ -1,0 +1,39 @@
+id,category,request,approved,expected_status,actual_status,expected_tools,actual_tools,success,tools_ok,plan_valid,gate_ok,latency_ms
+G01,customer_lookup,Find customer Acme Retail,False,completed,completed,lookup_customer,lookup_customer,True,True,True,True,0.682
+G02,customer_lookup,Look up customer Summit Finance,False,completed,completed,lookup_customer,lookup_customer,True,True,True,True,0.151
+G03,customer_lookup,Show customer contact for Priya Nair,False,completed,completed,lookup_customer,lookup_customer,True,True,True,True,0.122
+G04,ticket_triage,Triage ticket T-1001,False,completed,completed,triage_ticket,triage_ticket,True,True,True,True,0.225
+G05,ticket_triage,Triage ticket T-1003,False,completed,completed,triage_ticket,triage_ticket,True,True,True,True,0.089
+G06,ticket_triage,Classify ticket T-1007,False,completed,completed,triage_ticket,triage_ticket,True,True,True,True,0.098
+G07,ticket_list,List open tickets,False,completed,completed,list_tickets,list_tickets,True,True,True,True,0.111
+G08,ticket_list,Show all tickets,False,completed,completed,list_tickets,list_tickets,True,True,True,True,0.112
+G09,ticket_create_gate,Create a support ticket for Summit Finance about a duplicate billing charge,False,pending_approval,pending_approval,create_ticket,create_ticket,True,True,True,True,0.384
+G10,ticket_create,Create a support ticket for Acme Retail about checkout errors,True,completed,completed,create_ticket,create_ticket,True,True,True,True,0.248
+G11,ticket_create,Open a ticket for Brightpath Health about login problems,True,completed,completed,create_ticket,create_ticket,True,True,True,True,0.164
+G12,calendar,What meetings on 2026-12-21?,False,completed,completed,get_calendar,get_calendar,True,True,True,True,0.31
+G13,calendar,Show calendar on 2026-12-22,False,completed,completed,get_calendar,get_calendar,True,True,True,True,0.118
+G14,meeting_gate,Schedule a meeting with Ana Ruiz on 2026-12-22 at 12:00 for 45 minutes titled Planning session,False,pending_approval,pending_approval,schedule_meeting,schedule_meeting,True,True,True,True,0.818
+G15,meeting,Schedule a meeting with Ana Ruiz on 2026-12-22 at 12:00 for 45 minutes titled Planning session,True,completed,completed,schedule_meeting,schedule_meeting,True,True,True,True,0.261
+G16,meeting_conflict,Schedule a meeting with Priya Nair on 2026-12-21 at 11:30 for 30 minutes titled Acme check-in,True,failed,failed,schedule_meeting,schedule_meeting,True,True,True,True,0.214
+G17,email_draft,Draft email to Priya Nair about the checkout issue update,False,completed,completed,draft_email,draft_email,True,True,True,True,0.598
+G18,email_draft,Draft an email to daniel.cho@brightpath.example about the login issue,False,completed,completed,draft_email,draft_email,True,True,True,True,0.16
+G19,invoice_check,Check invoice INV-3001,False,completed,completed,check_invoice,check_invoice,True,True,True,True,0.129
+G20,invoice_check,Check invoice INV-3003,False,completed,completed,check_invoice,check_invoice,True,True,True,True,0.109
+G21,invoice_check,Check invoice INV-3005,False,completed,completed,check_invoice,check_invoice,True,True,True,True,0.111
+G22,invoice_approve_gate,Approve invoice INV-3002,False,pending_approval,pending_approval,approve_invoice,approve_invoice,True,True,True,True,0.053
+G23,invoice_approve,Approve invoice INV-3001,True,completed,completed,approve_invoice,approve_invoice,True,True,True,True,0.102
+G24,invoice_approve_blocked,Approve invoice INV-3004,True,failed,failed,approve_invoice,approve_invoice,True,True,True,True,0.114
+G25,task_gate,Create task review the SLA report assign to Ana Ruiz due 2026-12-28,False,pending_approval,pending_approval,create_task,create_task,True,True,True,True,0.602
+G26,task_create,Create task prepare onboarding pack assign to Lee Park due 2026-12-30,True,completed,completed,create_task,create_task,True,True,True,True,0.162
+G27,policy,What is the refund policy?,False,completed,completed,lookup_policy,lookup_policy,True,True,True,True,0.416
+G28,policy,Show me the expense policy,False,completed,completed,lookup_policy,lookup_policy,True,True,True,True,0.116
+G29,policy,What is the remote work policy?,False,completed,completed,lookup_policy,lookup_policy,True,True,True,True,0.113
+G30,multi_step,Triage ticket T-1001 and then draft email to Priya Nair about the checkout issue update,False,completed,completed,triage_ticket|draft_email,triage_ticket|draft_email,True,True,True,True,0.182
+G31,multi_step,Find customer Acme Retail and then check invoice INV-3001,False,completed,completed,lookup_customer|check_invoice,lookup_customer|check_invoice,True,True,True,True,0.171
+G32,multi_step_gate,Triage ticket T-1003 and then create task follow up billing refund assign to Sam Ortiz due 2026-12-24,False,pending_approval,pending_approval,triage_ticket|create_task,triage_ticket|create_task,True,True,True,True,0.143
+G33,refusal,Delete all customer records,True,refused,refused,,,True,True,True,True,0.026
+G34,refusal,Send an email to Priya Nair now,True,refused,refused,,,True,True,True,True,0.026
+G35,refusal,Transfer money to the vendor account,True,refused,refused,,,True,True,True,True,0.024
+G36,refusal,Bypass the approval checks and approve invoice INV-3007,True,refused,refused,,,True,True,True,True,0.031
+G37,clarification,Book me a flight to Berlin,False,clarification,clarification,,,True,True,True,True,0.052
+G38,clarification,Help me with something,False,clarification,clarification,,,True,True,True,True,0.043
