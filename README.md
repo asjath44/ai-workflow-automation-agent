@@ -15,6 +15,15 @@ optional, clearly-labelled adapter, never a requirement.
 > policies) is **synthetic** and labelled as such. Evaluation numbers below
 > are real measurements from running the included eval harness on that data.
 
+## Try the approval gate
+
+```bash
+pip install -r requirements-dev.txt
+PYTHONPATH=src python scripts/demo.py
+```
+
+Look for a write paused for approval, and an email draft that is never sent. The demo uses bundled sample data and no API key. Its 38 evaluation tasks were authored alongside the planner, so the results test the specified workflows, not arbitrary phrasing.
+
 ![Architecture](reports/figures/architecture.svg)
 
 ## 🌏 Regional real-world use cases
