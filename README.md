@@ -1,7 +1,4 @@
-# 🤖 AI Workflow Automation Agent
-
-**Project 2 of 10** in a real-world AI/ML portfolio series for AI/ML Engineer
-intern/fresher roles at top companies.
+# 🤖 Approval-Based Workflow Automation
 
 Give it a natural-language business request — *"Triage ticket T-1001 and then
 draft email to Priya Nair about the checkout issue update"* — and it **plans**
@@ -136,7 +133,7 @@ Copy `.env.example` to `.env` (or export the variables) and set
 The model may only *propose* allow-listed tool calls; validation, approval
 and audit are unchanged. No key is committed to this repository.
 
-## 📊 Measured evaluation
+## 📊 Evaluation on scenarios written alongside the rules
 
 Golden set: **38 tasks** (`eval/golden_tasks.jsonl`) — customer lookup, ticket
 triage/list/create, calendar, meeting scheduling (including a deliberate
@@ -157,7 +154,7 @@ unsupported requests. Fresh agent + fresh data per task.
 > Honest caveat: the golden set was authored alongside the planner, so
 > requests are in-distribution. These numbers validate that routing,
 > guardrails and the approval gate behave exactly as specified — not that
-> arbitrary phrasing always routes correctly. A held-out paraphrase set is
+> wording from people who did not write the rules routes correctly. A held-out paraphrase set is
 > the next evaluation step (see Limitations).
 
 ![Metrics summary](reports/figures/metrics_summary.svg)
