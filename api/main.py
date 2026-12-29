@@ -7,8 +7,9 @@ Endpoints
 ---------
 GET  /health            liveness + planner mode
 GET  /tools             the allow-listed tools and their approval flags
-POST /plan              dry-run: plan only, execute nothing
-POST /run               plan + execute (write steps need approved=true)
+POST /plan              dry-run: plan only, execute nothing (returns plan_id)
+POST /run               plan + execute (write steps need approved_plan_id
+                        matching the reviewed plan's plan_id)
 GET  /audit             audit events recorded by this process
 """
 
@@ -32,8 +33,15 @@ class RunRequest(BaseModel):
     request: str = Field(..., examples=["Triage ticket T-1001"])
     approved: bool = Field(
         False,
-        description="Human approval for write/sensitive steps. "
-                    "Without it those steps pause as pending_approval.",
+        description="Deprecated: a bare boolean no longer authorises "
+                    "write/sensitive steps. Use approved_plan_id.",
+    )
+    approved_plan_id: str | None = Field(
+        None,
+        description="plan_id of the exact plan a human reviewed via /plan. "
+                    "Write/sensitive steps execute only if it matches the "
+                    "plan produced for this run; otherwise they pause as "
+                    "pending_approval.",
     )
 
 
@@ -70,7 +78,9 @@ def plan(body: RunRequest) -> dict:
 
 @app.post("/run")
 def run(body: RunRequest) -> dict:
-    return agent.run(body.request, approved=body.approved).to_dict()
+    return agent.run(
+        body.request, approved=body.approved, approved_plan_id=body.approved_plan_id
+    ).to_dict()
 
 
 @app.get("/audit")

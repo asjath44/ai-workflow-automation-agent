@@ -9,7 +9,12 @@ Execution model
 3. Read-only steps run immediately. Write/sensitive steps (creating
    records, approving invoices) pause the run with
    ``status="pending_approval"`` unless the caller passes
-   ``approved=True`` — the human-in-the-loop gate.
+   ``approved_plan_id`` matching the ``plan_id`` of the plan produced
+   for this run — the human-in-the-loop gate. Approval is therefore
+   bound to the exact steps a human reviewed: a bare ``approved=True``
+   boolean authorises nothing, and if re-planning at execution time
+   yields different steps than the ones approved, the id mismatch
+   pauses the writes again instead of executing an unreviewed plan.
 4. Tools run with bounded retries on transient failures, idempotency
    keys on record creation, and structured per-step results.
 5. Every event is written to the audit trail.
@@ -18,6 +23,7 @@ Execution model
 from __future__ import annotations
 
 import hashlib
+import hmac
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -27,7 +33,7 @@ from .audit import AuditLog
 from .config import Settings
 from .llm_adapter import HostedLLMPlanner
 from .planner import Plan, PlanStep, Planner
-from .safety import ValidationError, validate_step
+from .safety import ValidationError, negated_action_reason, validate_step
 from .store import DataStore
 from .tools import TOOL_FUNCTIONS, ToolError, TransientToolError
 
@@ -104,19 +110,55 @@ class WorkflowAgent:
         """Dry-run: return the plan without executing anything."""
         return self.planner.plan(request)
 
-    def run(self, request: str, approved: bool = False) -> AgentResult:
+    def run(
+        self,
+        request: str,
+        approved: bool = False,
+        approved_plan_id: str | None = None,
+    ) -> AgentResult:
+        """Plan, then execute read-only steps plus any approved writes.
+
+        Write/sensitive steps execute only when ``approved_plan_id``
+        equals the ``plan_id`` of the plan produced for this run — i.e.
+        a human reviewed that exact plan (via :meth:`plan`) and approved
+        it. ``approved`` is kept for call compatibility only: a bare
+        boolean no longer authorises writes, because it is not bound to
+        any reviewed plan and re-planning could produce different steps
+        than the ones the human saw.
+        """
         started = time.perf_counter()
         request_id = uuid.uuid4().hex[:12]
-        self.audit.record("request_received", request_id, request=request, approved=approved)
+        self.audit.record(
+            "request_received", request_id, request=request,
+            approved=approved, approved_plan_id=approved_plan_id,
+        )
 
         plan = self.planner.plan(request)
         self.audit.record(
             "plan_created", request_id, plan_status=plan.status,
+            plan_id=plan.plan_id,
             tools=plan.to_dict()["steps"], needs_approval=plan.needs_approval,
         )
         if plan.status in ("refused", "clarification"):
             self.audit.record(plan.status, request_id, message=plan.message)
             return self._finish(request_id, request, plan.status, plan, [], plan.message, started)
+
+        # Defence in depth: even if a planner (custom or hosted) turned a
+        # negated instruction into steps, never execute them.
+        negated = negated_action_reason(request)
+        if negated:
+            self.audit.record("negated_action_blocked", request_id, message=negated)
+            return self._finish(request_id, request, "clarification", plan, [], negated, started)
+
+        approval_bound = approved_plan_id is not None and hmac.compare_digest(
+            str(approved_plan_id).encode("utf-8"), plan.plan_id.encode("utf-8")
+        )
+        approval_mismatch = approved_plan_id is not None and not approval_bound
+        if approval_mismatch and plan.needs_approval:
+            self.audit.record(
+                "approval_plan_mismatch", request_id,
+                approved_plan_id=approved_plan_id, plan_id=plan.plan_id,
+            )
 
         # Validate the whole plan before executing any of it.
         try:
@@ -131,10 +173,11 @@ class WorkflowAgent:
         pending = False
         failed = False
         for step in plan.steps:
-            if step.requires_approval and not approved:
+            if step.requires_approval and not approval_bound:
                 pending = True
                 results.append(StepResult(step.tool, step.description, "pending_approval"))
-                self.audit.record("approval_required", request_id, tool=step.tool, args=step.args)
+                self.audit.record("approval_required", request_id, tool=step.tool,
+                                  args=step.args, plan_id=plan.plan_id)
                 continue
             result = self._execute(request_id, request, step)
             results.append(result)
@@ -147,8 +190,16 @@ class WorkflowAgent:
 
         if pending:
             status = "pending_approval"
-            message = ("Read-only steps are done. Write/sensitive steps are paused "
-                       "for human approval — re-run with approval to execute them.")
+            if approval_mismatch:
+                message = ("Approval was given for a different plan than the one "
+                           "produced now, so write/sensitive steps are paused and "
+                           "nothing unreviewed was executed. Review the current "
+                           "plan and re-run with approved_plan_id set to its plan_id.")
+            else:
+                message = ("Read-only steps are done. Write/sensitive steps are paused "
+                           "for human approval of this exact plan — review it and "
+                           "re-run with approved_plan_id set to its plan_id "
+                           "(a bare approved=true is not enough).")
         elif failed:
             status, message = "failed", "A step failed; see per-step errors. Remaining steps were skipped."
         else:

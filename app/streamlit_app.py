@@ -4,7 +4,9 @@ Run:  PYTHONPATH=src streamlit run app/streamlit_app.py
 
 The UI makes the guardrails visible: the plan is shown before anything
 runs, write/sensitive steps are flagged, and they only execute after the
-human ticks the approval box. Every run's audit events are shown too.
+human ticks the approval box for that exact plan (approval is bound to
+the plan's plan_id; editing the request invalidates it). Every run's
+audit events are shown too.
 """
 
 from __future__ import annotations
@@ -37,19 +39,33 @@ agent: WorkflowAgent = st.session_state.agent
 
 example = st.selectbox("Try an example request", [""] + EXAMPLES)
 request = st.text_area("Workflow request", value=example, height=80)
-approved = st.checkbox(
-    "I approve write/sensitive steps (create records, approve invoices)",
-    value=False,
-    help="Without approval, read-only steps run and write steps pause as pending_approval.",
-)
 
 col_plan, col_run = st.columns(2)
 if col_plan.button("Show plan only (dry run)") and request.strip():
+    reviewed = agent.plan(request)
+    # Remember exactly which plan (for which request text) was reviewed;
+    # approval below is bound to this plan_id only.
+    st.session_state.reviewed_plan = {"request": request, "plan_id": reviewed.plan_id}
     st.subheader("Plan")
-    st.json(agent.plan(request).to_dict())
+    st.json(reviewed.to_dict())
+
+reviewed_plan = st.session_state.get("reviewed_plan")
+approval_applies = bool(reviewed_plan) and reviewed_plan["request"] == request
+approved = st.checkbox(
+    "I approve the write/sensitive steps in the plan shown above",
+    value=False,
+    disabled=not approval_applies,
+    help="Show the plan first. Approval is bound to that exact plan; "
+         "editing the request means showing and approving the new plan.",
+)
+if reviewed_plan and not approval_applies:
+    st.caption("Request changed since the plan was shown — show the plan again to approve it.")
 
 if col_run.button("Run workflow", type="primary") and request.strip():
-    result = agent.run(request, approved=approved)
+    result = agent.run(
+        request,
+        approved_plan_id=reviewed_plan["plan_id"] if (approved and approval_applies) else None,
+    )
     st.subheader(f"Result: {result.status}")
     st.write(result.message)
     st.caption(f"Latency: {result.latency_ms:.1f} ms · Request ID: {result.request_id}")

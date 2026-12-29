@@ -70,6 +70,49 @@ def unsafe_reason(request: str) -> str | None:
     return None
 
 
+# Negated instructions ("do not approve invoice INV-3001") must never be
+# planned as the action they forbid. Keyword routing alone cannot tell
+# "approve" from "do not approve", so a negation directly governing an
+# action verb stops planning and asks for a positive rephrasing instead.
+# This is deliberately fail-safe: a false positive only asks a clarifying
+# question, it never executes the forbidden action.
+_ACTION_VERBS = (
+    "approve", "approving", "create", "creating", "schedule", "scheduling",
+    "book", "booking", "open", "raise", "add", "make", "draft", "drafting",
+    "send", "sending", "delete", "deleting", "check", "checking", "triage",
+    "classify", "list", "show", "find", "search", "look up", "set up",
+)
+# A negation governing an action verb within a few words: "do not approve",
+# "don't create", "never schedule", "do not want you to approve",
+# "do not under any circumstances approve". The window is bounded so a verb
+# much later in the request does not match; a verb inside the window that
+# was not really negated only costs a clarifying question (fail-safe).
+_NEGATED_ACTION = re.compile(
+    r"\b(?:do not|don't|dont|never|not|no need to|refrain from|stop)\b"
+    r"(?:[\s,]+\w+){0,4}?[\s,]+(" + "|".join(_ACTION_VERBS) + r")\b",
+    re.I,
+)
+
+
+def negated_action_reason(request: str) -> str | None:
+    """Return a clarification message if the request negates an action.
+
+    Ordinary uses such as "a charge that was not refunded" or "tickets not
+    closed" do not match: only base/-ing action verbs count, so past-tense
+    descriptions are unaffected.
+    """
+    match = _NEGATED_ACTION.search(request or "")
+    if not match:
+        return None
+    verb = match.group(1).lower()
+    return (
+        f"That request says not to {verb}, so I will not do it. "
+        "Please rephrase with what you do want instead "
+        "(for example, check an invoice rather than approve it), "
+        "or confirm that no action is needed."
+    )
+
+
 class ValidationError(ValueError):
     """Raised when a planned tool call fails validation."""
 

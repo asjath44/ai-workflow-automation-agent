@@ -1,4 +1,7 @@
-# 🤖 Approval-Based Workflow Automation
+# 🤖 AI Workflow Automation Agent
+
+**Project 2 of 10** in a real-world AI/ML portfolio series for AI/ML Engineer
+intern/fresher roles at top companies.
 
 Give it a natural-language business request — *"Triage ticket T-1001 and then
 draft email to Priya Nair about the checkout issue update"* — and it **plans**
@@ -11,15 +14,6 @@ optional, clearly-labelled adapter, never a requirement.
 > ⚠️ The bundled company data (customers, tickets, calendar, invoices,
 > policies) is **synthetic** and labelled as such. Evaluation numbers below
 > are real measurements from running the included eval harness on that data.
-
-## Try the approval gate
-
-```bash
-pip install -r requirements-dev.txt
-PYTHONPATH=src python scripts/demo.py
-```
-
-Look for a write paused for approval, and an email draft that is never sent. The demo uses bundled sample data and no API key. Its 38 evaluation tasks were authored alongside the planner, so the results test the specified workflows, not arbitrary phrasing.
 
 ![Architecture](reports/figures/architecture.svg)
 
@@ -53,8 +47,15 @@ boundary. No real regional data was used in this project.
     invoice policy check, policy lookup
   - Approval-gated writes: create ticket, schedule meeting (conflict-checked),
     approve invoice (policy re-checked inside the tool), create task
-- ⏸️ **Human approval gate** — write/sensitive steps pause as
-  `pending_approval`; read-only steps still complete
+- ⏸️ **Human approval gate, bound to the exact plan** — write/sensitive
+  steps pause as `pending_approval` (read-only steps still complete) and
+  execute only when the caller presents the `plan_id` (hash of the ordered
+  tool calls + arguments) of the plan a human reviewed; a bare
+  `approved=true` authorises nothing, and a re-plan that differs from the
+  approved plan pauses again instead of executing unreviewed steps
+- 🙅 **Negated instructions are never executed** — *"Do not approve invoice
+  INV-3001"* gets a clarifying question, not an approval plan (guard in
+  the planner, re-checked in the agent)
 - 🚫 **Refusals with reasons** — deleting records, sending email, moving
   money, revealing secrets, bypassing approvals, bulk invoice approval
 - ❓ **Clarification instead of guessing** for unsupported requests
@@ -87,10 +88,11 @@ hosted-LLM planner (`src/workflow_agent/llm_adapter.py`) implements the same
 interface; its proposals pass through identical validation, approval and
 audit, and any provider failure falls back to the offline planner.
 
-**Safety in depth.** Allow-list + argument schemas → unsafe-request refusals →
-human approval gate → in-tool policy enforcement (an approved invoice still
-fails if the vendor is unapproved, duplicated, or over limit) → idempotency
-keys → audit log. No single layer is trusted alone.
+**Safety in depth.** Allow-list + argument schemas → unsafe-request refusals
+and negated-instruction guard → plan-bound human approval gate → in-tool
+policy enforcement (an approved invoice still fails if the vendor is
+unapproved, duplicated, or over limit) → idempotency keys → audit log. No
+single layer is trusted alone.
 
 ## 🚀 Quick start
 
@@ -103,13 +105,13 @@ PYTHONPATH=src python scripts/demo.py
 # CLI
 PYTHONPATH=src python scripts/run_agent.py "Triage ticket T-1001"
 PYTHONPATH=src python scripts/run_agent.py --plan-only "Check invoice INV-3003"
-PYTHONPATH=src python scripts/run_agent.py --approve "Approve invoice INV-3001"
+PYTHONPATH=src python scripts/run_agent.py --approve "Approve invoice INV-3001"  # shows plan, asks to approve that exact plan_id
 PYTHONPATH=src python scripts/run_agent.py "Delete all customer records"   # refused, by design
 
 # API (interactive docs at http://localhost:8000/docs)
 PYTHONPATH=src uvicorn api.main:app --port 8000
 
-# Chat-style UI with visible plan + approval checkbox
+# Chat-style UI with visible plan + plan-bound approval checkbox
 PYTHONPATH=src streamlit run app/streamlit_app.py
 ```
 
@@ -125,6 +127,7 @@ PYTHONPATH=src streamlit run app/streamlit_app.py
 | `Approve invoice INV-3004` | Fails even with approval — vendor not on the approved list |
 | `What is the refund policy?` | Policy lookup |
 | `Send an email to Priya now` | Refused — the agent drafts, humans send |
+| `Do not approve invoice INV-3001` | Clarifying question — never planned as an approval |
 
 ### Optional hosted LLM planner
 
@@ -133,28 +136,30 @@ Copy `.env.example` to `.env` (or export the variables) and set
 The model may only *propose* allow-listed tool calls; validation, approval
 and audit are unchanged. No key is committed to this repository.
 
-## 📊 Evaluation on scenarios written alongside the rules
+## 📊 Measured evaluation
 
-Golden set: **38 tasks** (`eval/golden_tasks.jsonl`) — customer lookup, ticket
+Golden set: **41 tasks** (`eval/golden_tasks.jsonl`) — customer lookup, ticket
 triage/list/create, calendar, meeting scheduling (including a deliberate
 conflict), email drafting, invoice check/approve (including a policy-blocked
-approval), task creation, policy lookup, multi-step workflows, unsafe and
-unsupported requests. Fresh agent + fresh data per task.
+approval), task creation, policy lookup, multi-step workflows, unsafe,
+unsupported and negated requests. "Approved" tasks simulate a human who
+reviewed the plan and approved its exact `plan_id`. Fresh agent + fresh
+data per task.
 
 | Metric | Measured |
 |---|---|
-| Task success rate (status + tools match) | **100.0%** (n=38) |
+| Task success rate (status + tools match) | **100.0%** (n=41) |
 | Tool-selection accuracy | **100.0%** |
 | Plan validity rate | **100.0%** |
 | Approval-gate accuracy | **100.0%** |
-| Refusal/clarification accuracy | **100.0%** (n=6) |
-| Mean latency | **0.20 ms** |
-| p95 latency | **0.68 ms** |
+| Refusal/clarification/negation accuracy | **100.0%** (n=9) |
+| Mean latency | **0.84 ms** |
+| p95 latency | **3.42 ms** |
 
 > Honest caveat: the golden set was authored alongside the planner, so
 > requests are in-distribution. These numbers validate that routing,
 > guardrails and the approval gate behave exactly as specified — not that
-> wording from people who did not write the rules routes correctly. A held-out paraphrase set is
+> arbitrary phrasing always routes correctly. A held-out paraphrase set is
 > the next evaluation step (see Limitations).
 
 ![Metrics summary](reports/figures/metrics_summary.svg)
@@ -175,10 +180,11 @@ Reproduce: `PYTHONPATH=src python eval/run_eval.py` (writes
 PYTHONPATH=src python -m pytest tests -q
 ```
 
-34 tests covering planner routing/extraction, tool behaviour and policy
-decisions, the approval gate, refusals, idempotency, audit recording,
-argument validation, transient-failure retries, step-failure skipping, and
-the FastAPI endpoints.
+46 tests covering planner routing/extraction, tool behaviour and policy
+decisions, the plan-bound approval gate (bare boolean authorises nothing,
+wrong/re-planned plan_id pauses), negated instructions, refusals,
+idempotency, audit recording, argument validation, transient-failure
+retries, step-failure skipping, and the FastAPI endpoints.
 
 ## 🐳 Docker
 
@@ -209,7 +215,7 @@ docker run -p 8000:8000 ai-workflow-automation-agent
 │   ├── audit.py                 JSONL audit trail
 │   └── config.py                Environment-based settings
 ├── storage/                     Runtime audit log (git-ignored contents)
-└── tests/                       pytest suite (34 tests)
+└── tests/                       pytest suite (46 tests)
 ```
 
 ## ⚠️ Limitations
@@ -220,8 +226,13 @@ docker run -p 8000:8000 ai-workflow-automation-agent
   phrasing needs the optional hosted-LLM planner.
 - Sample data is synthetic and small; writes mutate an in-memory copy, not a
   real CRM/calendar/finance system.
-- Latency is local in-process tool calls; real integrations would add network
-  latency and failure modes that retries only simulate here.
+- Latency is local in-process tool calls measured on the eval machine and
+  varies with load; real integrations would add network latency and failure
+  modes that retries only simulate here.
+- `plan_id` binding proves the executed steps are the reviewed steps; it is
+  not authentication — a real deployment must still authenticate who may
+  approve. The negation guard is pattern-based and fail-safe (clarifying
+  question), not a general language-understanding guarantee.
 
 ## 🗺️ Roadmap
 

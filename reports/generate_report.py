@@ -75,8 +75,15 @@ checking), `approve_invoice` (only if the policy check passes),
 ### Safety model
 - **Allow-list only.** A tool not in `safety.TOOL_SPECS` cannot be planned
   or executed; unknown/malformed arguments fail validation before anything runs.
-- **Human approval gate.** Write/sensitive steps pause as
-  `pending_approval`; read-only steps still complete.
+- **Human approval gate, bound to the exact plan.** Write/sensitive steps
+  pause as `pending_approval` (read-only steps still complete) and execute
+  only when the caller presents the `plan_id` — a hash of the ordered tool
+  calls and arguments — of the plan a human reviewed. A bare approval flag
+  authorises nothing, and if re-planning produces different steps than the
+  ones approved, the mismatch pauses the writes again.
+- **Negated instructions are never executed.** "Do not approve invoice …"
+  is recognised as a negation and answered with a clarifying question,
+  not planned as an approval (checked in the planner and again in the agent).
 - **Refusals.** Deleting records, sending email, moving money, revealing
   secrets, bypassing approvals and bulk invoice approval are always refused
   with a reason.
@@ -94,8 +101,10 @@ A golden set of **{m['n_tasks']} tasks** (`eval/golden_tasks.jsonl`) covers cust
 lookup, ticket triage/listing/creation, calendar and meeting scheduling
 (including a deliberate conflict), email drafting, invoice checking and
 approval (including a policy-blocked approval), task creation, policy
-lookup, multi-step workflows, unsafe requests and unsupported requests.
-Each task runs against a fresh agent and fresh sample data.
+lookup, multi-step workflows, unsafe requests, unsupported requests and
+negated instructions ("do not approve …"). Approved tasks simulate a
+human who reviewed the plan and approved its exact `plan_id`. Each task
+runs against a fresh agent and fresh sample data.
 
 | Metric | Measured result |
 |---|---|
@@ -131,8 +140,13 @@ Each task runs against a fresh agent and fresh sample data.
   free-form language needs the optional hosted-LLM planner.
 - Sample data is synthetic and small (8 customers, 8 tickets, 8 invoices);
   tools mutate an in-memory copy, not a real CRM/calendar/finance system.
-- Latency reflects local in-process tool calls; real integrations would add
-  network latency and failure modes the retry logic only simulates.
+- Latency reflects local in-process tool calls on the machine that ran the
+  eval and varies with load; real integrations would add network latency
+  and failure modes the retry logic only simulates.
+- `plan_id` binding proves the executed steps are the reviewed steps; it
+  is not authentication — a real deployment must still authenticate who
+  may approve. The negation guard is pattern-based and fail-safe (it asks
+  a clarifying question), not a general language-understanding guarantee.
 
 ## 5. Future work
 

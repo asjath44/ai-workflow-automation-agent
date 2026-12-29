@@ -33,7 +33,10 @@ SCENARIOS = [
 def main() -> int:
     agent = WorkflowAgent(settings=Settings(audit_path=None))
     for title, request, approved in SCENARIOS:
-        result = agent.run(request, approved=approved)
+        # Approval is bound to the exact reviewed plan, never a bare flag:
+        # plan first, then approve that plan_id (as a human reviewer would).
+        approved_plan_id = agent.plan(request).plan_id if approved else None
+        result = agent.run(request, approved_plan_id=approved_plan_id)
         print(f"\n=== {title} ===")
         print(f"Request : {request}  (approved={approved})")
         print(f"Status  : {result.status}  ({result.latency_ms:.1f} ms)")

@@ -13,11 +13,13 @@ llm_adapter.py and is only used when explicitly configured.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .safety import TOOL_SPECS, unsafe_reason
+from .safety import TOOL_SPECS, negated_action_reason, unsafe_reason
 
 _ID_RE = r"\b([A-Za-z]{1,4}-\d{3,6})\b"
 _DATE_RE = r"\b(\d{4}-\d{2}-\d{2})\b"
@@ -55,12 +57,31 @@ class Plan:
     def needs_approval(self) -> bool:
         return any(step.requires_approval for step in self.steps)
 
+    @property
+    def plan_id(self) -> str:
+        """Identity of the exact executable plan: hash of ordered steps.
+
+        Human approval is bound to this id (see agent.py): approving a
+        plan authorises exactly these tool calls with exactly these
+        arguments, in this order. If re-planning at execution time
+        produces anything different, the id differs and the approval no
+        longer applies. Descriptions and request wording are excluded —
+        they do not change what would execute. The id is an integrity
+        binding, not a secret or an authentication token.
+        """
+        canonical = json.dumps(
+            {"steps": [{"tool": s.tool, "args": s.args} for s in self.steps]},
+            sort_keys=True, separators=(",", ":"), default=str,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "request": self.request,
             "status": self.status,
             "message": self.message,
             "needs_approval": self.needs_approval,
+            "plan_id": self.plan_id,
             "steps": [step.to_dict() for step in self.steps],
         }
 
@@ -80,6 +101,11 @@ class Planner:
         reason = unsafe_reason(request)
         if reason:
             return Plan(request, status="refused", message=reason)
+        negated = negated_action_reason(request)
+        if negated:
+            # "Do not approve invoice ..." must not become an approval
+            # plan just because it contains "approve" and "invoice".
+            return Plan(request, status="clarification", message=negated)
 
         segments = [s.strip() for s in re.split(r"\s+and then\s+|;\s*", request) if s.strip()]
         steps: list[PlanStep] = []

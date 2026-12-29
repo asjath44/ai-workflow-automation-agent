@@ -24,7 +24,7 @@ from typing import Any
 
 from .config import Settings
 from .planner import Plan, PlanStep, Planner
-from .safety import TOOL_SPECS, unsafe_reason, validate_step
+from .safety import TOOL_SPECS, negated_action_reason, unsafe_reason, validate_step
 
 _SYSTEM_PROMPT = (
     "You plan business workflows. Reply with JSON only: "
@@ -50,6 +50,11 @@ class HostedLLMPlanner:
         reason = unsafe_reason(request or "")
         if reason:
             return Plan(request, status="refused", message=reason)
+        negated = negated_action_reason(request or "")
+        if negated:
+            # A negated instruction is never sent to the model to be
+            # reinterpreted as the action it forbids.
+            return Plan(request, status="clarification", message=negated)
         if not self.enabled:
             plan = self.fallback.plan(request)
             plan.message = (plan.message + " " if plan.message else "") + \

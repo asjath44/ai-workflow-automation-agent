@@ -63,3 +63,32 @@ def test_empty_request_asks_clarification():
 
 def test_policy_lookup():
     assert tools("What is the refund policy?") == ["lookup_policy"]
+
+
+def test_negated_actions_are_not_planned():
+    for request in (
+        "Do not approve invoice INV-3001",
+        "Don't create a support ticket for Acme Retail about checkout errors",
+        "Never schedule a meeting with Ana Ruiz on 2026-12-22 at 12:00",
+        "Do not want you to approve invoice INV-3001",
+        "Check invoice INV-3001 but do not approve it",
+    ):
+        plan = planner.plan(request)
+        assert plan.status == "clarification", request
+        assert plan.steps == [], request
+
+
+def test_past_tense_negation_is_not_an_instruction():
+    # Describing something that was not done is not an instruction not to act.
+    assert tools(
+        "Create a support ticket for Acme Retail about a charge that was not refunded"
+    ) == ["create_ticket"]
+
+
+def test_plan_id_binds_exact_steps():
+    plan = planner.plan("Approve invoice INV-3001")
+    assert plan.to_dict()["plan_id"] == plan.plan_id
+    # Same steps -> same id; different arguments -> different id.
+    assert planner.plan("Approve invoice INV-3001").plan_id == plan.plan_id
+    assert planner.plan("Approve invoice INV-3002").plan_id != plan.plan_id
+    assert planner.plan("Check invoice INV-3001").plan_id != plan.plan_id
